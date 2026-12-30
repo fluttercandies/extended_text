@@ -1,0 +1,43 @@
+name: Flutter package checks
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-checks:
+    name: Flutter ${{ matrix.flutter-version }} (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Test the published SDK floor and a current stable SDK.
+        flutter-version: ['3.29.0', '3.50.4']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ matrix.flutter-version }}
+          channel: stable
+          cache: false
+      - name: Log SDK versions
+        run: |
+          flutter --version
+          dart --version
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Analyze package and tests
+        run: |
+          dart analyze lib
+          dart analyze test
+      - name: Run package widget tests
+        run: flutter test --no-pub

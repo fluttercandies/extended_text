@@ -734,7 +734,6 @@ mixin TextOverflowMixin on _RenderParagraph {
               (rectRight - rectLeft) / 2 -
               overflowWidgetSize.width / 2;
           break;
-        default:
       }
       overflowWidgetRect = Rect.fromLTRB(
         rectLeft,
