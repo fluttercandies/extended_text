@@ -1,4 +1,5 @@
-// ignore_for_file: unused_element
+// Keep Flutter's copied private _Text snapshot for reference.
+// ignore_for_file: unused_element, unused_element_parameter
 
 part of 'package:extended_text/src/extended/widgets/text.dart';
 
