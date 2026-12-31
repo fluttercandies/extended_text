@@ -1,5 +1,44 @@
 part of 'package:extended_text/src/extended/rendering/paragraph.dart';
 
+/// Returns each remaining part of [span] after excluding the union of [masks].
+/// All ranges are half-open UTF-16 offsets, in logical order.
+@visibleForTesting
+Iterable<TextRange> subtractOverflowSelectionRanges(
+  TextRange span,
+  Iterable<TextRange> masks,
+) sync* {
+  if (span.start >= span.end) {
+    return;
+  }
+  final List<TextRange> ordered =
+      masks
+          .where(
+            (TextRange mask) =>
+                mask.start < mask.end &&
+                mask.end > span.start &&
+                mask.start < span.end,
+          )
+          .toList()
+        ..sort((TextRange a, TextRange b) => a.start.compareTo(b.start));
+
+  int cursor = span.start;
+  for (final TextRange mask in ordered) {
+    if (mask.end <= cursor) {
+      continue;
+    }
+    if (mask.start > cursor) {
+      yield TextRange(start: cursor, end: mask.start);
+    }
+    cursor = math.max(cursor, mask.end);
+    if (cursor >= span.end) {
+      return;
+    }
+  }
+  if (cursor < span.end) {
+    yield TextRange(start: cursor, end: span.end);
+  }
+}
+
 mixin SelectionMixin on TextOverflowMixin {
   bool _canSelectPlaceholderSpan = true;
   bool get canSelectPlaceholderSpan => _canSelectPlaceholderSpan;
@@ -14,6 +53,10 @@ mixin SelectionMixin on TextOverflowMixin {
     final List<_SelectableFragment> result = <_SelectableFragment>[];
     int start = 0;
     final String plainText = text.toPlainText(includeSemanticsLabels: false);
+    final List<TextRange> overflowMasks = <TextRange>[
+      for (final _TextRange mask in _overflowSelections ?? <_TextRange>[])
+        TextRange(start: mask.start, end: mask.end),
+    ];
 
     text.visitChildren((InlineSpan span) {
       final int length = ExtendedTextLibraryUtils.getInlineOffset(span);
@@ -24,58 +67,22 @@ mixin SelectionMixin on TextOverflowMixin {
         start += length;
         return true;
       } else {
-        // overflow widget should not be select
-        if (_overflowSelections != null) {
-          for (final _TextRange _overflowSelection in _overflowSelections!) {
-            final List<int> range =
-                List<int>.generate(length, (int index) => start + index);
-            for (int i = _overflowSelection.start;
-                i < _overflowSelection.end;
-                i++) {
-              range.remove(i);
-            }
-
-            if (range.isEmpty) {
-              start += length;
-              return true;
-            }
-            final List<int> temp = <int>[
-              range[0],
-            ];
-
-            void _add() {
-              result.add(_ExtendedSelectableFragment(
-                paragraph: this,
-                range:
-                    TextRange(start: temp.first, end: temp.first + temp.length),
-                fullText: plainText,
-                specialInlineSpanBase: span is SpecialInlineSpanBase
-                    ? span as SpecialInlineSpanBase
-                    : null,
-              ));
-              temp.clear();
-            }
-
-            for (int i = 1; i < range.length; i++) {
-              if (temp.last + 1 != range[i]) {
-                _add();
-              }
-              temp.add(range[i]);
-            }
-
-            if (temp.isNotEmpty) {
-              _add();
-            }
-          }
-        } else {
+        final TextRange spanRange = TextRange(
+          start: start,
+          end: start + length,
+        );
+        final Iterable<TextRange> visibleRanges =
+            subtractOverflowSelectionRanges(spanRange, overflowMasks);
+        for (final TextRange range in visibleRanges) {
           result.add(
             _ExtendedSelectableFragment(
               paragraph: this,
-              range: TextRange(start: start, end: start + length),
+              range: range,
               fullText: plainText,
-              specialInlineSpanBase: span is SpecialInlineSpanBase
-                  ? span as SpecialInlineSpanBase
-                  : null,
+              specialInlineSpanBase:
+                  span is SpecialInlineSpanBase
+                      ? span as SpecialInlineSpanBase
+                      : null,
             ),
           );
         }
